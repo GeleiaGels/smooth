@@ -47,6 +47,10 @@ pub fn clean_beside(exe: &Path) {
 }
 
 pub fn look(link: &Link) {
+    // A build of the fork: the official file would take its place, without the island of komorebi.
+    if option_env!("SMOOTH_FORK").is_some() {
+        return link.send(Msg::Release(Answer::Nothing));
+    }
     let link = link.clone();
     thread("update", move || {
         link.send(Msg::Release(match web::get(&format!("https://api.github.com/repos/{REPO}/releases/latest")) {

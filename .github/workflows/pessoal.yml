@@ -1,0 +1,90 @@
+# Compila a versão pessoal: a última versão oficial do Smooth mais o que está neste branch.
+# Se as mudanças oficiais entrarem em conflito com as daqui, a execução falha e o GitHub avisa por e-mail.
+name: pessoal
+on:
+  push:
+    branches: [pessoal]
+  schedule:
+    - cron: "23 10 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pessoal
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.join.outputs.version }}
+      needed: ${{ steps.join.outputs.needed }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      SMOOTH_FORK: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pessoal
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Juntar com a última versão oficial
+        id: join
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name fork && git config user.email fork@localhost
+          git fetch --quiet https://github.com/fursonek/smooth "+refs/tags/*:refs/oficial/*"
+          tag=$(git for-each-ref --format='%(refname:lstrip=2)' refs/oficial | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          test -n "$tag"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && gh release view "komorebi-${tag#v}" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "Nada novo: $tag já foi compilada."
+            exit 0
+          fi
+          git merge --no-edit "refs/oficial/$tag"
+          echo needed=true >> "$GITHUB_OUTPUT"
+      - if: steps.join.outputs.needed
+        run: rustup update stable --no-self-update && rustup default stable
+      - if: steps.join.outputs.needed
+        run: cargo test --workspace --locked
+      - if: steps.join.outputs.needed
+        run: cargo build --release --locked -p smooth-shell
+      - if: steps.join.outputs.needed
+        run: |
+          target/release/smooth.exe --version
+          mkdir out && cp target/release/smooth.exe out && cd out && sha256sum -t smooth.exe > SHA256SUMS.txt
+      - if: steps.join.outputs.needed
+        uses: actions/upload-artifact@v4
+        with:
+          name: smooth-komorebi
+          path: out
+          if-no-files-found: error
+
+  # Só este passo pode escrever no repositório, e não executa código de terceiros.
+  publish:
+    needs: build
+    if: needs.build.outputs.needed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: smooth-komorebi
+          path: out
+      - run: |
+          tag="komorebi-$VERSION"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" out/* --clobber
+          else
+            gh release create "$tag" out/* --target pessoal --title "Smooth $VERSION + komorebi" --notes "Smooth $VERSION com a ilha do komorebi. Versão pessoal, não oficial."
+          fi
