@@ -1910,6 +1910,9 @@ mod tests {
         st.cfg.status.seconds = true;
         st.battery = Some(smooth_platform::power::Battery { percent: 100, charging: false, plugged: true, saver: false, minutes: None });
         st.track = Some(crate::state::tests::track("player", true));
+        // Without any its island is not there.
+        let workspaces = vec![smooth_core::komorebi::Workspace { name: "A name with many letters".into(), ..Default::default() }];
+        st.komorebi.screens = vec![smooth_core::komorebi::Screen { id: 0, shown: 0, workspaces }];
         for edge in [Edge::Left, Edge::Right] {
             st.cfg.bar.edge = edge;
             st.keys = None;
