@@ -233,6 +233,7 @@ pub struct Services {
     pub badges: Option<Sender<notify::Cmd>>,
     pub keyboard: Option<Sender<keyboard::Ask>>,
     pub desks: Option<os::desks::Watch>,
+    pub komorebi: Option<os::komorebi::Watch>,
     pub light: Sender<power::Cmd>,
     pub power: Sender<power::Pick>,
     pub stats: Sender<Option<stats::Ask>>,
@@ -463,6 +464,7 @@ impl App {
             badges: st.cfg.bar.badges.then(|| badges::start(link.post(Msg::Numbers))),
             keyboard: None,
             desks: None,
+            komorebi: None,
             light: power::brightness(link.post(Msg::Screens)),
             power: power::schemes(link.post(Msg::Schemes)),
             stats: jobs::stats(&link),
@@ -830,6 +832,14 @@ impl App {
             self.to.desks = None;
         } else if self.to.desks.is_none() {
             self.to.desks = os::desks::watch(self.link.post(Msg::Desks));
+        }
+        if self.st.cfg.bar.zone(Island::Komorebi).is_none() {
+            if self.to.komorebi.take().is_some() {
+                self.st.komorebi = Default::default();
+                self.after(Tick::Windows, 40);
+            }
+        } else if self.to.komorebi.is_none() {
+            self.to.komorebi = os::komorebi::watch(self.link.post(Msg::Komorebi));
         }
         // The second hand: a running timer, or a song that is being looked at.
         let card = self.music_card();
@@ -1464,7 +1474,7 @@ impl App {
         // Somebody else has the keyboard by now, most likely the right one.
         let still = wins::foreground() == p.holder && h != p.holder;
         if still {
-            wins::activate(h);
+            self.activate(h);
         }
         still
     }
@@ -1671,6 +1681,14 @@ impl App {
                 self.st.desks = d;
                 self.dirty |= topic::APPS;
             }
+            // It may still be on its way when nobody wants to know any more.
+            Msg::Komorebi(k) if self.to.komorebi.is_some() => {
+                self.st.komorebi = k;
+                self.dirty |= topic::APPS;
+                // What it hides stays on the bar.
+                self.after(Tick::Windows, 40);
+            }
+            Msg::Komorebi(_) => {}
             Msg::Notes(e) => self.notes(e),
             Msg::Tray(e) => self.tray(e),
             Msg::Numbers(n) => {
@@ -2363,7 +2381,7 @@ impl App {
     /// Read the list of windows and match them with apps.
     pub fn windows(&mut self) {
         let (on_bar, in_switcher) = wins::all_desktops();
-        let all = self.lister.list(on_bar || in_switcher);
+        let all = self.lister.list(on_bar || in_switcher, |h| self.st.tiled_away(h));
         let st = &mut self.st;
         let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
         let shared = shared(&st.apps);
@@ -2401,7 +2419,7 @@ impl App {
         let list: Vec<wins::Win> = all.into_iter().filter(|(w, aside)| smooth_core::tasks::shown(&owner[&w.hwnd], *aside, &st.cfg.bar.always_show)).map(|w| w.0).collect();
         // From here on the others do not exist.
         owner.retain(|h, _| list.iter().any(|w| w.hwnd == *h));
-        st.away = list.iter().map(|w| w.hwnd).filter(|h| !on_bar && wins::elsewhere(*h)).collect();
+        st.away = list.iter().map(|w| w.hwnd).filter(|h| !on_bar && wins::elsewhere(*h) && !st.tiled_away(*h)).collect();
         let pairs: Vec<(isize, String)> = list.iter().filter(|w| !st.away.contains(&w.hwnd)).map(|w| (w.hwnd, owner[&w.hwnd].clone())).collect();
         if st.cfg.bar.pins.is_none() && self.pins_were != pins {
             // The taskbar's pins arrive after the first look at the windows, and again with better ids. An arrangement

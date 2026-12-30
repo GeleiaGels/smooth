@@ -226,6 +226,7 @@ pub enum Island {
     Wallpaper,
     Tray,
     Desktops,
+    Komorebi,
     ShowDesktop,
 }
 
@@ -245,6 +246,7 @@ impl Island {
         Island::Wallpaper,
         Island::Tray,
         Island::Desktops,
+        Island::Komorebi,
         Island::ShowDesktop,
     ];
     /// Those that measure the computer.
@@ -532,6 +534,8 @@ pub struct Bar {
     /// Speeds as those who sell connections tell them, in bits.
     pub bits: bool,
     pub desktops: Desks,
+    /// The same for the workspaces of komorebi.
+    pub workspaces: Desks,
     pub scrolling: Scrolling,
     pub gpu: GpuShows,
     /// The name of the graphics card to measure. Empty is the busiest one.
@@ -1169,6 +1173,7 @@ impl Default for Bar {
             adapter: String::new(),
             bits: false,
             desktops: Desks::Dots,
+            workspaces: Desks::Numbers,
             scrolling: Scrolling::Volume,
             gpu: GpuShows::Load,
             card: String::new(),

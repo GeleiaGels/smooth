@@ -414,6 +414,16 @@ change from version to version. So the island reads what Explorer writes into th
 changes there exists only while the island or the wheel needs it), and presses Win+Ctrl+→ and the like to change something. A notch of the
 wheel is a step there, and so is a whole swipe on a touchpad (`core/wheel.rs`).
 
+## Workspaces of komorebi
+
+komorebi tells a named pipe of ours about every change (`platform/komorebi.rs`), always with all it knows, so only the last line that has come counts
+(`core/komorebi.rs`). Commands go to the socket in its folder; `komorebic` is never started. The thread exists only while the island is on the
+bar. Without komorebi it sleeps until a file comes or goes in that folder, as its socket does when it starts. The island is as wide as nothing then.
+
+It hides the windows of other workspaces the way Windows hides those of other virtual desktops. So a hidden window counts if komorebi has it and it is on
+the virtual desktop that is shown. That it has the window is enough, whichever workspace it says is shown: the window is hidden a moment before we
+hear of it, and the app would leave the bar and come back. To bring such a window to the front, its workspace has to be shown first.
+
 ## Notification-area icons
 
 Programs send their icons to the window of class `Shell_TrayWnd`. Smooth has one of the same name in front of Explorer's, reads each request, and

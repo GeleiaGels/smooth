@@ -260,7 +260,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
-        Island::Status | Island::Apps | Island::Tray | Island::Desktops => None,
+        Island::Status | Island::Apps | Island::Tray | Island::Desktops | Island::Komorebi => None,
     }
 }
 
@@ -581,6 +581,49 @@ fn desks(f: &mut Flow, st: &State) {
     f.gap(8.0);
 }
 
+/// What a workspace of komorebi is called.
+fn workspace_name(n: usize, w: &smooth_core::komorebi::Workspace) -> String {
+    let n = n + 1;
+    pair("komorebi", &if w.name.is_empty() { n.to_string() } else { format!("{n} · {}", w.name) })
+}
+/// The workspaces komorebi has on this screen. Nothing while it does not run.
+fn workspaces(f: &mut Flow, st: &State, ctx: Ctx) {
+    let (c, edge, dots) = (f.c, st.cfg.bar.edge, st.cfg.bar.workspaces == Desks::Dots);
+    let Some(screen) = st.komorebi.screen(ctx.monitor).filter(|s| !s.workspaces.is_empty()) else { return };
+    f.gap(8.0);
+    for (n, d) in screen.workspaces.iter().enumerate() {
+        let (on, empty) = (n == screen.shown, d.windows.is_empty());
+        // On an upright bar there is no room for more than the number.
+        let says = if d.name.is_empty() || f.down { (n + 1).to_string() } else { d.name.clone() };
+        let w = match dots {
+            true if on => 26.0,
+            true => 18.0,
+            false => (f.wide(&says, 12.0, 600).ceil() + 14.0).clamp(26.0, 120.0),
+        };
+        f.add(w, |ui, r| {
+            let name = workspace_name(n, d);
+            let s = ui.spot(cell(r, edge, w, 30.0), &name, 10.0, Act::Workspace(ctx.monitor, n));
+            s.alt = Act::Open(What::Menu(Menu::Bar));
+            s.role = Role::Radio(on);
+            s.tip = Some(name);
+            if dots {
+                let (w, col) = if on { (20.0, c.accent) } else { (7.0, if empty { c.faint } else { c.dim }) };
+                return ui.out.sprites.push(Sprite { key: format!("workspace:{n}"), r: cell(r, edge, w, 7.0), draw: Drawn::Dot(col), badge: None, magnify: false });
+            }
+            if on {
+                ui.p.fill(r.center(if edge.upright() { 22.0 } else { w - 4.0 }, 22.0), 11.0, c.accent);
+            }
+            let col = match (on, empty) {
+                (true, _) => c.on_accent,
+                (_, true) => c.faint,
+                _ => c.text,
+            };
+            ui.center(&says, r, 12.0, 600, col);
+        });
+    }
+    f.gap(8.0);
+}
+
 /// One number with a ring around the sign, or all by itself. Then its colour has to say when it is too much.
 fn short(f: &mut Flow, form: Meters, glyph: char, v: f32, says: &str, like: &str) {
     let c = f.c;
@@ -628,6 +671,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::Desktops => return desks(f, st),
+        Island::Komorebi => return workspaces(f, st, ctx),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {
             f.gap(6.0);
@@ -1740,6 +1784,27 @@ mod tests {
             assert!(w[0] == w[1] && w[1] == w[2], "{w:?}");
         }
         assert_eq!((desk_name(&st, 0), desk_name(&st, 1)), ("Desktop 1".into(), "2 · Work".into()));
+    }
+
+    #[test]
+    fn the_island_of_komorebi_is_there_while_it_runs_and_as_wide_whatever_is_shown() {
+        use super::*;
+        use smooth_core::komorebi::{Komorebi, Screen, Workspace};
+        let sh = smooth_compose::Gfx::fonts().unwrap();
+        let mut st = State::new(Default::default(), plain());
+        let wide = |st: &State, monitor| size(st, &sh, Ctx { apps: 4, monitor, w: 1920.0, h: 1080.0 }, Island::Komorebi).0;
+        assert_eq!(wide(&st, 1), 0.0);
+        let workspaces = ["", "browser", ""].map(|n| Workspace { name: n.into(), ..Default::default() }).to_vec();
+        for look in [Desks::Dots, Desks::Numbers] {
+            st.cfg.bar.workspaces = look;
+            let w = [0, 1, 2].map(|shown| {
+                st.komorebi = Komorebi { screens: vec![Screen { id: 1, shown, workspaces: workspaces.clone() }], paused: false };
+                wide(&st, 1)
+            });
+            assert!(w[0] > 0.0 && w[0] == w[1] && w[1] == w[2], "{w:?}");
+            assert_eq!(wide(&st, 2), 0.0, "another screen has its own");
+        }
+        assert!(workspace_name(1, &workspaces[1]).contains("2 · browser"));
     }
 
     #[test]

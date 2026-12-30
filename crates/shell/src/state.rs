@@ -283,6 +283,8 @@ pub enum Act {
     ShowDesktop,
     /// Go to that virtual desktop, or look at the windows of all of them when it is on show already.
     Desktop(usize),
+    /// Show that workspace of komorebi, on the screen with that number.
+    Workspace(isize, usize),
     NewDesktop,
     CloseDesktop,
     TaskView,
@@ -738,6 +740,8 @@ pub struct State {
     pub desktops: std::collections::HashMap<isize, Rc<Bitmap>>,
     /// The virtual desktops, known while the bar has something to do with them.
     pub desks: os::desks::Desks,
+    /// The workspaces of komorebi, known while they are on the bar and it runs.
+    pub komorebi: smooth_core::komorebi::Komorebi,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
@@ -937,6 +941,7 @@ impl State {
             update: Update::default(),
             desktops: Default::default(),
             desks: Default::default(),
+            komorebi: Default::default(),
             wallpapers: vec![],
             recent: vec![],
             timer: None,
@@ -1200,6 +1205,10 @@ impl State {
     }
     pub fn hide_on(&self, monitor: isize) -> Hide {
         self.cfg.bar.hide_on(self.key(monitor))
+    }
+    /// Is a window out of sight, but on this desktop, only because komorebi shows another workspace or another one of a stack?
+    pub fn tiled_away(&self, window: isize) -> bool {
+        self.komorebi.has(window) && os::wins::elsewhere(window) && os::wins::here(window)
     }
     /// The islands of a screen, from left to right.
     pub fn islands_on(&self, monitor: isize) -> impl Iterator<Item = Island> + '_ {

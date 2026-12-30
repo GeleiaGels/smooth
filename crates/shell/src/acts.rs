@@ -17,7 +17,7 @@ use smooth_core::stash::StashKind;
 use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::toast::Click;
 use smooth_core::{feeds, quickadd, rect, Rect};
-use smooth_platform::{apps, audio, clipboard, desks, media, net, notify, power, stats, taskbar, tray, util, vault, wallpaper, wins};
+use smooth_platform::{apps, audio, clipboard, desks, komorebi, media, net, notify, power, stats, taskbar, tray, util, vault, wallpaper, wins};
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT;
 
@@ -97,6 +97,25 @@ impl App {
         let to = (now + by).clamp(0, self.st.desks.all.len() as isize - 1);
         if to != now {
             self.at_desks(|| desks::go(to - now));
+        }
+    }
+    /// Bring a window to the front, and its workspace of komorebi first.
+    pub fn activate(&self, h: isize) {
+        let k = &self.st.komorebi;
+        match k.place(h).filter(|p| !k.paused && (!p.shown || p.below.is_some())) {
+            Some(p) => komorebi::bring(h, k.screens[p.screen].id, p),
+            None => wins::activate(h),
+        }
+    }
+    /// Show a workspace of komorebi on that screen.
+    pub fn workspace(&mut self, monitor: isize, n: usize) {
+        self.close(false);
+        let k = &self.st.komorebi;
+        let Some(screen) = k.screens.iter().position(|s| s.id == monitor).filter(|s| k.screens[*s].shown != n) else { return };
+        if k.paused {
+            self.say("komorebi", tr("That did not work"));
+        } else if !self.run.hands_off {
+            komorebi::show(screen, n);
         }
     }
     pub fn act(&mut self, a: Act, at: At) {
@@ -278,11 +297,12 @@ impl App {
             }
             Act::Window(h) => {
                 self.close(false);
-                wins::activate(h);
+                self.activate(h);
             }
             Act::ShowDesktop => self.show_desktop(),
             Act::Desktop(n) if n == self.st.desks.shown => self.at_desks(desks::task_view),
             Act::Desktop(n) => self.next_desk(n as isize - self.st.desks.shown as isize),
+            Act::Workspace(monitor, n) => self.workspace(monitor, n),
             Act::NewDesktop => self.at_desks(desks::add),
             Act::CloseDesktop => self.at_desks(desks::close),
             Act::TaskView => self.at_desks(desks::task_view),
@@ -807,12 +827,12 @@ impl App {
                 self.close(false);
                 self.poke(id, Poke::Hop(STEP));
                 // The one at the very back comes next, so clicking again goes through all of them.
-                wins::activate(*w.last().unwrap());
+                self.activate(*w.last().unwrap());
             }
             None => {
                 self.close(false);
                 self.poke(id, Poke::Hop(STEP));
-                wins::activate(w[0]);
+                self.activate(w[0]);
             }
         }
     }
@@ -874,7 +894,7 @@ impl App {
         };
         self.close(false);
         self.poke(&self.st.icon_of(id, w), Poke::Hop(STEP));
-        wins::activate(w);
+        self.activate(w);
     }
     fn launch(&mut self, id: String, admin: bool) {
         self.expect();

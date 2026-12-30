@@ -594,7 +594,7 @@ impl App {
                 Some(Reach::Window(w)) => {
                     self.close(false);
                     if !self.run.hands_off {
-                        wins::activate(w);
+                        self.activate(w);
                     }
                 }
                 None => {}
@@ -1140,6 +1140,13 @@ impl App {
             // Down is on to the next one, as in a list.
             let steps = self.steps.turn(turn.delta, turn.fine, Instant::now());
             return self.next_desk(-steps as isize);
+        }
+        if island == Some(Island::Komorebi) {
+            let (monitor, steps) = (self.screens[n].m.id, self.steps.turn(turn.delta, turn.fine, Instant::now()));
+            if let Some(to) = self.st.komorebi.next(monitor, -steps as isize) {
+                self.workspace(monitor, to);
+            }
+            return;
         }
         if matches!(island, Some(Island::Pill | Island::Status)) {
             // Fine wheels send many small steps.
@@ -1897,7 +1904,7 @@ impl App {
         self.switch_on = self.here();
         let st = &mut self.st;
         let everywhere = wins::all_desktops().1;
-        let stacked: Vec<isize> = st.wins.iter().map(|w| w.hwnd).filter(|h| everywhere || !wins::elsewhere(*h)).collect();
+        let stacked: Vec<isize> = st.wins.iter().map(|w| w.hwnd).filter(|h| everywhere || !wins::elsewhere(*h) || st.tiled_away(*h)).collect();
         let mut list = by_use(&stacked, &self.recent);
         if same {
             let app = self.recent.first().and_then(|h| st.owner.get(h));

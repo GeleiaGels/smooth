@@ -134,6 +134,10 @@ Click it to show the desktop and click again to bring your windows back. Drag it
 *Settings → Islands → Virtual desktops* shows them as dots or numbers. Click one to go there, or the one you are on for Task View. The wheel
 goes to the next, and a right click opens a menu to add or close one.
 
+If you use the window manager [komorebi](https://github.com/LGUG2Z/komorebi), *Settings → Islands → komorebi* shows the workspaces of each screen, as
+numbers and names or as dots. Click one to go there, or turn the wheel. While that island is on the bar, the apps on the other workspaces stay on the
+bar and in Alt+Tab too, and choosing one brings its workspace along.
+
 If an open window is missing from the bar and Alt+Tab, look under *Settings → Apps and windows → Always show*. Apps that ask to be left out are listed
 there, and so are overlays that let clicks through. Switch one on to see its windows.
 

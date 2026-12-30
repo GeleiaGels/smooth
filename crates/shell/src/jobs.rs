@@ -64,6 +64,7 @@ pub enum Msg {
     Xbox(bool),
     Keyboard(os::keyboard::Now),
     Desks(os::desks::Desks),
+    Komorebi(smooth_core::komorebi::Komorebi),
     Notes(os::notify::Event),
     Tray(os::tray::Event),
     Numbers(os::badges::Numbers),

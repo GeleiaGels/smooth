@@ -24,6 +24,7 @@ pub mod i18n;
 pub mod ics;
 pub mod jumps;
 pub mod keyboard;
+pub mod komorebi;
 pub mod layout;
 pub mod looks;
 pub mod lyrics;

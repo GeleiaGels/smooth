@@ -75,6 +75,11 @@ fn cloak(h: HWND) -> u32 {
 pub fn elsewhere(h: isize) -> bool {
     cloaked(hwnd(h)) && !set_aside(hwnd(h))
 }
+/// Is a window on the virtual desktop that is shown, seen or not? Also if Windows does not say.
+pub fn here(h: isize) -> bool {
+    let ask = || unsafe { CoCreateInstance::<_, IVirtualDesktopManager>(&VirtualDesktopManager, None, CLSCTX_INPROC_SERVER).and_then(|m| m.IsWindowOnCurrentVirtualDesktop(hwnd(h))) };
+    ask().map_or(true, |here| here.as_bool())
+}
 /// Whether the taskbar and Alt+Tab are to show the windows of all virtual desktops, as set in Windows under Multitasking.
 pub fn all_desktops() -> (bool, bool) {
     let all = |name| reg_u32(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", name) == Some(0);
@@ -202,12 +207,13 @@ impl Lister {
         away
     }
     /// Front to back, with those that are to be left out and why. `all_desktops`: also the windows on other virtual desktops.
-    pub fn list(&self, all_desktops: bool) -> Vec<(Win, Option<Aside>)> {
+    /// `kept`: whether one that is hidden counts all the same, because another program put it aside.
+    pub fn list(&self, all_desktops: bool, kept: impl Fn(isize) -> bool) -> Vec<(Win, Option<Aside>)> {
         let mut owners = self.owners.borrow_mut();
         self.away.borrow_mut().retain(|h| elsewhere(*h));
         let out: Vec<(Win, Option<Aside>)> = all()
             .into_iter()
-            .filter_map(|h| Some((h, on_taskbar(h, || all_desktops && self.away(h))?)))
+            .filter_map(|h| Some((h, on_taskbar(h, || kept(id(h)) || all_desktops && self.away(h))?)))
             .filter_map(|(h, aside)| {
                 let t = title(id(h));
                 if t.is_empty() {
@@ -242,6 +248,14 @@ pub fn icon(h: isize) -> Option<Pixels> {
 
 pub fn monitor_of(h: isize) -> isize {
     id_of(unsafe { MonitorFromWindow(hwnd(h), MONITOR_DEFAULTTONEAREST) })
+}
+/// The screen the pointer is on.
+pub fn monitor_at_pointer() -> isize {
+    unsafe {
+        let mut p = POINT::default();
+        let _ = GetCursorPos(&mut p);
+        id_of(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST))
+    }
 }
 pub fn foreground() -> isize {
     unsafe { id(GetForegroundWindow()) }
